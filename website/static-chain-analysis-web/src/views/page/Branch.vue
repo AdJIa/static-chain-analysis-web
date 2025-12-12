@@ -18,6 +18,7 @@ import { sleep } from "../../../include/Urils";
 
 import type { fileNode, gitInfo } from "../../../include/chain";
 import CredentialUrl from "@/url/CredentialUrl";
+import { useRouter } from "vue-router";
 
 export default defineComponent({
     name: "Branch",
@@ -32,6 +33,7 @@ export default defineComponent({
         ElTabPane, ElDescriptions, ElDescriptionsItem, DataAnalysis, QuestionFilled, ElDrawer
     },
     setup(){
+        const router = useRouter()
         const isLoading = ref(false)
         const pullStatus = reactive<any>({})
         const fileKey = ref(0)
@@ -100,12 +102,20 @@ export default defineComponent({
             selectPath: []
         })
 
+        // 跳转到代码链路分析页面
+        const goToChainLink = (taskId: number) => {
+            router.push({
+                path: '/chainLink',
+                query: { taskId: taskId.toString() }
+            })
+        }
+
         return {
             treeData, searchInput, addGitDialog, addDirDialog, gitForm, formRules, dirForm, selectTreeValue,
             showQuick, selectCredentialsProviderId, tmpCredentialsProviderIds, tabList, tabOn, gitInfos,
             compareBranch, branchInfos, commitIds, ruleFormRef, parentNodeName, fileKey, isLoading, pullStatus,
             selectionsLoading, enableSelectCommitId, confirmSelectBranch, isAnalysis, showDrawer, taskList,
-            showAnalysisResultDialog, reportList, isLoadReport
+            showAnalysisResultDialog, reportList, isLoadReport, goToChainLink
         }
     },
     methods: {
@@ -668,10 +678,13 @@ export default defineComponent({
                                 <el-table-column property="createTime" label="时间" width="200" />
                                 <el-table-column property="id" label="Id" width="80" />
                                 <el-table-column property="detailInfo" label="任务详情" width="800" />
-                                <el-table-column fixed="right" label="操作" width="120">
+                                <el-table-column fixed="right" label="操作" width="240">
                                     <template #default="scope">
                                         <el-button type="success" @click="getReportDetail(item.id, scope.row.id)">
                                             查看详情
+                                        </el-button>
+                                        <el-button type="primary" @click="goToChainLink(scope.row.id)">
+                                            代码链路分析
                                         </el-button>
                                     </template>
                                 </el-table-column>

@@ -25,6 +25,11 @@ const router = createRouter({
                     name: 'Analysis',
                     component: () => import('@/views/page/Analysis.vue')
                 },
+                {
+                    path: 'chainLink',
+                    name: 'ChainLink',
+                    component: () => import('@/views/page/ChainLinkView.vue')
+                },
             ]
         }
     ]

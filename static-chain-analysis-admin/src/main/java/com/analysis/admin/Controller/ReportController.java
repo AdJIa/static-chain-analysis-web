@@ -3,6 +3,7 @@ package com.analysis.admin.Controller;
 import com.analysis.admin.Code.Response;
 import com.analysis.admin.Pojo.Entities.AnalysisSimpleReport;
 import com.analysis.admin.Pojo.Entities.TaskInfo;
+import com.analysis.admin.Pojo.Responses.ChainLinkResponse;
 import com.analysis.admin.Service.ReportService;
 import com.analysis.admin.Service.TaskService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,5 +37,10 @@ public class ReportController {
     @PostMapping("list")
     public Response<List<TaskInfo>> getDiffTaskInfos(@RequestParam Integer nodeId){
         return new Response<>(taskService.getDiffTasks(nodeId));
+    }
+    
+    @PostMapping("chainLinks")
+    public Response<List<ChainLinkResponse>> getChainLinks(@RequestParam Integer taskId){
+        return new Response<>(reportService.getChainLinks(taskId));
     }
 }

@@ -39,3 +39,5 @@ build/
 /.idea/
 /.idea/
 /.idea/
+.specstory/
+.cursorindexingignore

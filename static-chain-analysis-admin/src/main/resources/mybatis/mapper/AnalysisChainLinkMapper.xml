@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Config 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.analysis.admin.Mapper.AnalysisChainLinkMapper">
+    
+    <resultMap id="AnalysisChainLink" type="com.analysis.admin.Pojo.Entities.AnalysisChainLink">
+        <id column="id" property="id" jdbcType="INTEGER" />
+        <result column="task_id" property="taskId" jdbcType="INTEGER" />
+        <result column="changed_method" property="changedMethod" jdbcType="VARCHAR" />
+        <result column="affected_api" property="affectedApi" jdbcType="VARCHAR" />
+        <result column="api_type" property="apiType" jdbcType="VARCHAR" />
+        <result column="api_uri" property="apiUri" jdbcType="VARCHAR" />
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP" />
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP" />
+    </resultMap>
+    
+    <resultMap id="AnalysisChainNodeEntity" type="com.analysis.admin.Pojo.Entities.AnalysisChainNodeEntity">
+        <id column="id" property="id" jdbcType="INTEGER" />
+        <result column="link_id" property="linkId" jdbcType="INTEGER" />
+        <result column="class_name" property="className" jdbcType="VARCHAR" />
+        <result column="method_name" property="methodName" jdbcType="VARCHAR" />
+        <result column="node_type" property="nodeType" jdbcType="INTEGER" />
+        <result column="sequence_num" property="sequenceNum" jdbcType="INTEGER" />
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP" />
+    </resultMap>
+    
+    <resultMap id="AnalysisChainEdge" type="com.analysis.admin.Pojo.Entities.AnalysisChainEdge">
+        <id column="id" property="id" jdbcType="INTEGER" />
+        <result column="link_id" property="linkId" jdbcType="INTEGER" />
+        <result column="from_node_id" property="fromNodeId" jdbcType="INTEGER" />
+        <result column="to_node_id" property="toNodeId" jdbcType="INTEGER" />
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP" />
+    </resultMap>
+    
+    <insert id="insertChainLink" parameterType="com.analysis.admin.Pojo.Entities.AnalysisChainLink" useGeneratedKeys="true" keyProperty="link.id">
+        insert into analysis_chain_link(task_id, changed_method, affected_api, api_type, api_uri)
+        values (#{link.taskId}, #{link.changedMethod}, #{link.affectedApi}, #{link.apiType}, #{link.apiUri})
+    </insert>
+    
+    <insert id="insertChainNodes" parameterType="com.analysis.admin.Pojo.Entities.AnalysisChainNodeEntity">
+        insert into analysis_chain_node(link_id, class_name, method_name, node_type, sequence_num)
+        values
+        <foreach collection="nodes" item="node" index="index" separator=",">
+            (#{node.linkId}, #{node.className}, #{node.methodName}, #{node.nodeType}, #{node.sequenceNum})
+        </foreach>
+    </insert>
+    
+    <insert id="insertChainEdges" parameterType="com.analysis.admin.Pojo.Entities.AnalysisChainEdge">
+        insert into analysis_chain_edge(link_id, from_node_id, to_node_id)
+        values
+        <foreach collection="edges" item="edge" index="index" separator=",">
+            (#{edge.linkId}, #{edge.fromNodeId}, #{edge.toNodeId})
+        </foreach>
+    </insert>
+    
+    <select id="getChainLinksByTaskId" resultMap="AnalysisChainLink">
+        select id, task_id, changed_method, affected_api, api_type, api_uri, create_time, update_time
+        from analysis_chain_link
+        where task_id = #{taskId}
+    </select>
+    
+    <select id="getNodeIdByLinkAndMethod" resultType="java.lang.Integer">
+        select id
+        from analysis_chain_node
+        where link_id = #{linkId} 
+          and class_name = #{className}
+          and method_name = #{methodName}
+        limit 1
+    </select>
+    
+    <insert id="insertChainNode" parameterType="com.analysis.admin.Pojo.Entities.AnalysisChainNodeEntity" useGeneratedKeys="true" keyProperty="node.id">
+        insert into analysis_chain_node(link_id, class_name, method_name, node_type, sequence_num)
+        values (#{node.linkId}, #{node.className}, #{node.methodName}, #{node.nodeType}, #{node.sequenceNum})
+    </insert>
+    
+    <select id="getChainNodesByLinkId" resultMap="AnalysisChainNodeEntity">
+        select id, link_id, class_name, method_name, node_type, sequence_num, create_time
+        from analysis_chain_node
+        where link_id = #{linkId}
+        order by sequence_num
+    </select>
+    
+    <select id="getChainEdgesByLinkId" resultMap="AnalysisChainEdge">
+        select id, link_id, from_node_id, to_node_id, create_time
+        from analysis_chain_edge
+        where link_id = #{linkId}
+    </select>
+    
+</mapper>
+

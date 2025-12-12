@@ -3,18 +3,18 @@ server:
 spring:
     datasource:
         analysis:
-            username: user
-            password: password
-            jdbc-url: jdbc:mysql://mysql.example.com/Analysis?allowMultiQueries=true&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8
+            username: root
+            password: {xxxxx:root}
+            jdbc-url: jdbc:mysql://localhost/Analysis?allowMultiQueries=true&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8
             driver-class-name: com.mysql.cj.jdbc.Driver
     jackson:
         date-format: yyyy-MM-dd HH:mm:ss
         time-zone: Asia/Shanghai
 env:
     tmpDir: tmp
-    mavenHome: /path/to/maven
-    mavenSettings: /path/to/settings.xml
-    javaHome: /path/to/java_home
+    mavenHome: {xxxxx:/Users/lujia/server/apache-maven-3.9.2}
+    mavenSettings: {xxxxx:/Users/lujia/.m2/settings.xml}
+    javaHome: {xxxxx:/Users/lujia/Library/Java/JavaVirtualMachines/azul-17.0.12/Contents/Home}
 logging:
     level:
         root: info

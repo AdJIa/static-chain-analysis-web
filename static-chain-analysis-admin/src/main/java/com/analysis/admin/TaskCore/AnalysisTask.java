@@ -4,9 +4,14 @@ import com.analysis.admin.Code.Response;
 import com.analysis.admin.Code.TaskStatus;
 import com.analysis.admin.Dto.Task.AnalysisTaskDTO;
 import com.analysis.admin.Enums.TaskTypeEnum;
+import com.analysis.admin.Mapper.AnalysisChainLinkMapper;
 import com.analysis.admin.Mapper.AnalysisSimpleReportMapper;
 import com.analysis.admin.Mapper.TaskInfoMapper;
+import com.analysis.admin.Pojo.Entities.AnalysisChainEdge;
+import com.analysis.admin.Pojo.Entities.AnalysisChainLink;
+import com.analysis.admin.Pojo.Entities.AnalysisChainNodeEntity;
 import com.analysis.admin.Pojo.Entities.AnalysisSimpleReport;
+import com.analysis.admin.Utils.ChainDataConverter;
 import com.analysis.admin.Pojo.Requests.TaskExecutionRequest;
 import com.analysis.admin.Pojo.Responses.TaskExecutionResponse;
 import com.analysis.admin.Service.ScanServiceV3;
@@ -26,6 +31,7 @@ import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
 import java.util.*;
+import java.util.Arrays;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 
@@ -46,6 +52,9 @@ public class AnalysisTask extends BaseTaskExecutor {
 
     @Resource
     private AnalysisSimpleReportMapper analysisSimpleReportMapper;
+
+    @Resource
+    private AnalysisChainLinkMapper analysisChainLinkMapper;
 
     public AnalysisTask() {
         super(TaskTypeEnum.ANALYSIS_TASK);
@@ -121,9 +130,16 @@ public class AnalysisTask extends BaseTaskExecutor {
             }
             log.info("解析调用链完毕，开始生成报告");
             Set<String> apis = new HashSet<>();
-            relationShips.getResult().forEach((key, value) -> {
-//                ChainNode startNode = value.getFirst();
+            
+            // 存储完整调用链路数据
+            List<AnalysisChainLink> allChainLinks = new ArrayList<>();
+            List<AnalysisChainNodeEntity> allChainNodes = new ArrayList<>();
+            List<AnalysisChainEdge> allChainEdges = new ArrayList<>();
+            
+            relationShips.getResult().forEach((changedMethod, value) -> {
+                ChainNode chainNode = value.getFirst();
                 List<RecordDTO.Entrance> entrances = value.getSecond();
+                
                 entrances.forEach(entrance -> {
                     String api = String.join(",", entrance.getValue());
                     // 去重
@@ -134,6 +150,63 @@ public class AnalysisTask extends BaseTaskExecutor {
                         analysisSimpleReport.setType(entrance.getType());
                         analysisSimpleReport.setApiName(api);
                         analysisSimpleReports.add(analysisSimpleReport);
+                    }
+                    
+                    // 查找入口节点（从ChainNode树中找到对应入口的节点）
+                    String[] entranceInfo = findEntranceNode(chainNode, entrance, recorders);
+                    if (entranceInfo != null && entranceInfo.length == 2) {
+                        String entranceClassName = entranceInfo[0];
+                        String entranceMethodName = entranceInfo[1];
+                        
+                        // 转换为链路数据
+                        List<ChainDataConverter.ChainLinkData> chainLinkDataList = 
+                            ChainDataConverter.convertToChainData(
+                                changedMethod, 
+                                chainNode, 
+                                entrance, 
+                                entranceClassName,
+                                entranceMethodName,
+                                analysisTaskDTO.getTaskInfo().getId()
+                            );
+                        
+                        // 保存链路数据
+                        for (ChainDataConverter.ChainLinkData linkData : chainLinkDataList) {
+                            allChainLinks.add(linkData.getLink());
+                            
+                            // 保存链路（获取生成的ID）
+                            analysisChainLinkMapper.insertChainLink(linkData.getLink());
+                            Integer linkId = linkData.getLink().getId();
+                            
+                            // 转换为节点实体
+                            List<AnalysisChainNodeEntity> nodes = linkData.toNodeEntities(linkId);
+                            allChainNodes.addAll(nodes);
+                            
+                            // 逐个插入节点并获取ID（用于创建边）
+                            Map<String, Integer> nodeKeyToId = new HashMap<>();
+                            for (AnalysisChainNodeEntity node : nodes) {
+                                String nodeKey = node.getClassName() + METHOD_SPLIT + node.getMethodName();
+                                // 逐个插入节点以获取ID
+                                analysisChainLinkMapper.insertChainNode(node);
+                                if (node.getId() != null) {
+                                    nodeKeyToId.put(nodeKey, node.getId());
+                                }
+                            }
+                            
+                            // 获取边的关系
+                            List<ChainDataConverter.EdgeRelation> edgeRelations = 
+                                linkData.getEdgeRelations(linkData.getPath());
+                            
+                            // 创建边实体（使用已获取的节点ID）
+                            List<AnalysisChainEdge> edges = createEdgesFromRelations(
+                                linkId, edgeRelations, nodeKeyToId
+                            );
+                            allChainEdges.addAll(edges);
+                            
+                            // 批量插入边
+                            if (!edges.isEmpty()) {
+                                analysisChainLinkMapper.insertChainEdges(edges);
+                            }
+                        }
                     }
                 });
             });
@@ -159,5 +232,99 @@ public class AnalysisTask extends BaseTaskExecutor {
         }
 
         return Response.success(response);
+    }
+    
+    /**
+     * 从ChainNode树中查找入口节点，返回[className, methodName]
+     */
+    private String[] findEntranceNode(ChainNode root, RecordDTO.Entrance entrance, RecordDTO recorders) {
+        if (root == null || entrance == null) {
+            return null;
+        }
+        
+        return findEntranceNodeRecursive(root, entrance, recorders, new HashSet<>());
+    }
+    
+    private String[] findEntranceNodeRecursive(
+            ChainNode node, 
+            RecordDTO.Entrance entrance, 
+            RecordDTO recorders,
+            Set<String> visited) {
+        
+        if (node == null) {
+            return null;
+        }
+        
+        String nodeKey = node.getCurrentClassName() + METHOD_SPLIT + node.getCurrentMethodName();
+        
+        if (visited.contains(nodeKey)) {
+            return null;
+        }
+        visited.add(nodeKey);
+        
+        // 检查当前节点是否是入口
+        RecordDTO.Entrance currentEntrance = recorders.checkEntrance(
+            node.getCurrentClassName(), 
+            node.getCurrentMethodName()
+        );
+        
+        if (currentEntrance != null && currentEntrance.getType().equals(entrance.getType())) {
+            // 检查value是否匹配
+            if (entrance.getValue() != null && currentEntrance.getValue() != null) {
+                // 如果类型匹配，返回节点信息
+                return new String[]{node.getCurrentClassName(), node.getCurrentMethodName()};
+            }
+        }
+        
+        // 在prevs中查找
+        if (node.getPrevs() != null) {
+            for (ChainNode prevNode : node.getPrevs().values()) {
+                String[] result = findEntranceNodeRecursive(prevNode, entrance, recorders, visited);
+                if (result != null) {
+                    return result;
+                }
+            }
+        }
+        
+        // 在nexts中查找
+        if (node.getNexts() != null) {
+            for (ChainNode nextNode : node.getNexts().values()) {
+                String[] result = findEntranceNodeRecursive(nextNode, entrance, recorders, visited);
+                if (result != null) {
+                    return result;
+                }
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
+     * 从边关系和节点ID映射创建边实体
+     */
+    private List<AnalysisChainEdge> createEdgesFromRelations(
+            Integer linkId,
+            List<ChainDataConverter.EdgeRelation> edgeRelations,
+            Map<String, Integer> nodeKeyToId) {
+        
+        List<AnalysisChainEdge> edges = new ArrayList<>();
+        
+        for (ChainDataConverter.EdgeRelation edgeRelation : edgeRelations) {
+            Integer fromNodeId = nodeKeyToId.get(edgeRelation.getFromNodeKey());
+            Integer toNodeId = nodeKeyToId.get(edgeRelation.getToNodeKey());
+            
+            if (fromNodeId != null && toNodeId != null) {
+                AnalysisChainEdge edge = new AnalysisChainEdge();
+                edge.setLinkId(linkId);
+                edge.setFromNodeId(fromNodeId);
+                edge.setToNodeId(toNodeId);
+                edges.add(edge);
+            } else {
+                log.warn("无法创建边，节点ID缺失: from={}, to={}", 
+                    edgeRelation.getFromNodeKey(), edgeRelation.getToNodeKey());
+            }
+        }
+        
+        return edges;
     }
 }

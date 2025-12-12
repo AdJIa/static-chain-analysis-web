@@ -111,3 +111,46 @@ create table if not exists analysis_abstract_method_record (
     method_name varchar(100) not null,
     is_abstract boolean not null
 )comment '抽象类记录';
+
+-- 调用链路表：存储每条从改动接口到受影响接口的完整链路
+create table if not exists analysis_chain_link (
+    id int(12) unsigned not null primary key auto_increment,
+    task_id int(12) unsigned not null comment '任务ID',
+    changed_method varchar(300) not null comment '改动的接口（类名#方法名）',
+    affected_api varchar(300) not null comment '受影响的接口（类名#方法名）',
+    api_type varchar(10) not null comment '接口类型：http/dubbo/kafka/grpc',
+    api_uri varchar(500) comment '接口URI（HTTP的URL或Dubbo的方法名等）',
+    `create_time` datetime(3) not null default current_timestamp(3),
+    `update_time` datetime(3) not null default current_timestamp(3) on update current_timestamp(3),
+    index idx_task_id (task_id),
+    index idx_changed_method (changed_method),
+    index idx_affected_api (affected_api)
+) comment '调用链路表：存储从改动接口到受影响接口的完整链路';
+
+-- 链路节点表：存储链路上的每个节点
+create table if not exists analysis_chain_node (
+    id int(12) unsigned not null primary key auto_increment,
+    link_id int(12) unsigned not null comment '关联的链路ID',
+    class_name varchar(300) not null comment '类名',
+    method_name varchar(200) not null comment '方法名（包含方法签名）',
+    node_type int(1) not null default 0 comment '节点类型：0=中间节点，1=改动的接口，2=受影响的接口',
+    sequence_num int(4) not null comment '在链路中的顺序（从改动接口开始为0，递增）',
+    `create_time` datetime(3) not null default current_timestamp(3),
+    index idx_link_id (link_id),
+    index idx_node_type (node_type),
+    index idx_class_method (class_name, method_name)
+) comment '链路节点表：存储链路上的每个节点';
+
+-- 链路边表：存储节点之间的调用关系
+create table if not exists analysis_chain_edge (
+    id int(12) unsigned not null primary key auto_increment,
+    link_id int(12) unsigned not null comment '关联的链路ID',
+    from_node_id int(12) unsigned not null comment '源节点ID',
+    to_node_id int(12) unsigned not null comment '目标节点ID',
+    `create_time` datetime(3) not null default current_timestamp(3),
+    index idx_link_id (link_id),
+    index idx_from_node (from_node_id),
+    index idx_to_node (to_node_id),
+    foreign key (from_node_id) references analysis_chain_node(id) on delete cascade,
+    foreign key (to_node_id) references analysis_chain_node(id) on delete cascade
+) comment '链路边表：存储节点之间的调用关系';
